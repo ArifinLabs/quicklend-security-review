@@ -1,8 +1,6 @@
 # QuickLend Smart Contract Security Review
 
-**Reviewer:** Miftahul Arifin
-**Date:** 2026-12-18
-**Commit:** [`4aeecbf9ff68b558da745e7b823c3a48bf55f0e2`](https://github.com/arifintahu/quicklend/tree/4aeecbf9ff68b558da745e7b823c3a48bf55f0e2) (`arifintahu/quicklend`, `main`)
+**Reviewer:** Miftahul Arifin · **Date:** 2026-12-18 · **Commit:** [`4aeecbf9ff68b558da745e7b823c3a48bf55f0e2`](https://github.com/arifintahu/quicklend/tree/4aeecbf9ff68b558da745e7b823c3a48bf55f0e2) (`arifintahu/quicklend`, `main`)
 
 ---
 
@@ -17,40 +15,30 @@ Prices come from Chainlink.
 | **Scope** | `LendingPool`, `qToken`, `ChainlinkPriceOracle`, `InterestRateModel`, `UiPoolDataProvider` and interfaces: 1,343 lines, 860 nSLOC (see [SCOPE.md](SCOPE.md)) |
 | **Commit** | `4aeecbf9ff68b558da745e7b823c3a48bf55f0e2`, pinned as the git submodule `lib/quicklend` |
 | **Review dates** | 2026-12-18 |
-| **Method** | Line-by-line manual review; liquidation, pause, admin-lever and spec-vs-code tables with an attack column per row; Slither with triage; an independent fresh-eyes pass that did not see these findings (it reproduced M-01 on its own); Foundry proof-of-concept tests for every Medium-or-higher finding plus tests showing each fix works; a dependency and compiler-bug check, including a differential run with the optimizer on and off |
+| **Method** | Manual line-by-line review with liquidation, pause, admin-lever and spec-vs-code tables; Slither (triaged); an independent fresh-eyes pass (it reproduced M-01 on its own); Foundry PoCs and fix tests for every Medium+; dependency and compiler-bug check |
 | **Tests** | 16 Foundry tests in this repository (PoCs with control cases, fix checks, Low/Info checks); the project's own 113 tests also pass at this commit |
 
 ### Findings by severity
 
-| Severity | Count |
-|---|---:|
-| Critical | 0 |
-| High | 0 |
-| Medium | 2 |
-| Low | 2 |
-| Informational | 6 |
+| Critical | High | Medium | Low | Informational |
+|:-:|:-:|:-:|:-:|:-:|
+| 0 | 0 | 2 | 2 | 6 |
 
 ### Overall assessment
 
-The code is in good shape for its stage. It has been through earlier internal reviews (documented in the repository's
-`SECURITY_AUDIT.md`), and many standard lending-protocol bugs are already handled correctly:
-
-- donation-proof share accounting with a virtual share
-- rounding that favors the protocol
-- fee-on-transfer-safe inflows
-- staleness and sequencer checks on Chainlink
-- a 48-hour oracle timelock
-- a reentrancy lock that also covers qToken transfer hooks
-- a bad-debt write-off
-
-This review found no Critical or High issues.
+The code is in good shape for its stage. It has been through earlier internal reviews (the repository's
+`SECURITY_AUDIT.md`), and the standard lending-protocol pitfalls are handled correctly: donation-proof share accounting
+with a virtual share, rounding in the protocol's favor, fee-on-transfer-safe inflows, Chainlink staleness and sequencer
+checks, a 48-hour oracle timelock, a reentrancy lock that covers qToken hooks, and a bad-debt write-off. This review
+found no Critical or High issues.
 
 The two Medium findings sit where two safety features meet:
 
 - **M-01:** the pause rule "borrowers cannot withdraw while paused" can be bypassed by moving collateral shares with a
   plain qToken transfer. This is exactly the oracle incident the pause exists for.
-- **M-02:** the bad-debt write-off can be skipped by leaving dust collateral, which itself can never be liquidated.
-  Unrecoverable debt then accrues interest forever and is credited to suppliers as if it were real.
+- **M-02:** the bad-debt write-off is skipped while any dust collateral remains, and that dust is either impossible
+  (below 1 wei of the debt asset) or unprofitable to liquidate. The bad debt then accrues interest forever, credited
+  to suppliers as if it were real.
 
 Both have a short, tested fix. Before mainnet we recommend fixing both Mediums, deciding on L-01 and L-02, and keeping
 the project's own mainnet blockers (timelock plus multisig owner, sequencer feed on L2s, a third-party audit).
@@ -59,16 +47,19 @@ the project's own mainnet blockers (timelock plus multisig owner, sequencer feed
 
 ## 2. Severity definitions
 
-Severity combines **impact** and **likelihood**.
+Severity = impact × likelihood. **Impact:** *high*, funds lost or permanently locked, or insolvency; *medium*, a
+bounded or conditional loss, a defeated safety mechanism, or a temporary freeze; *low*, minor loss, griefing, or
+accounting error without direct loss. **Likelihood:** *high*, anyone at any time; *medium*, a specific but realistic
+state; *low*, an unusual state, an external failure, or a trusted role.
 
-| | **High impact:** funds lost or permanently locked, or protocol insolvency | **Medium impact:** a bounded or conditional loss, a safety mechanism defeated, or a temporary freeze | **Low impact:** minor loss, griefing, or wrong accounting with no direct loss |
+| Likelihood ↓ / Impact → | High | Medium | Low |
 |---|---|---|---|
-| **High likelihood** (anyone, any time) | Critical | High | Medium |
-| **Medium likelihood** (needs a specific but realistic state) | High | Medium | Low |
-| **Low likelihood** (needs an unusual state, an external failure, or a trusted role) | Medium | Low | Low |
+| **High** | Critical | High | Medium |
+| **Medium** | High | Medium | Low |
+| **Low** | Medium | Low | Low |
 
-**Informational:** a spec mismatch, a code-quality issue, or a design note with no exploitable impact.
-Issues that require a malicious trusted owner are reported as centralization notes.
+**Informational:** a spec mismatch, code-quality issue or design note with no exploitable impact. Issues that need a
+malicious trusted owner are reported as centralization notes.
 
 ---
 
@@ -78,7 +69,7 @@ Issues that require a malicious trusted owner are reported as centralization not
 |---|---|---|---|
 | [M-01](#m-01) | qToken transfers bypass the pause rule that stops borrowers from withdrawing collateral | Medium | Open, fix tested |
 | [M-02](#m-02) | Dust collateral blocks the bad-debt write-off; the unrecoverable debt accrues interest forever | Medium | Open, fix tested |
-| [L-01](#l-01) | During a pause borrowers cannot add collateral, and they can be liquidated in the first block after `unpause` | Low | Open |
+| [L-01](#l-01) | No collateral top-up during a pause; liquidation in the first block after `unpause` | Low | Open |
 | [L-02](#l-02) | Suppliers can front-run the bad-debt write-off and leave the loss to the others | Low | Open |
 | [I-01](#i-01) | Reserves are not set aside from cash and can be borrowed | Info | Open |
 | [I-02](#i-02) | Interest accrual rounds in the borrower's favor, and compounding depends on activity | Info | Open |
@@ -95,9 +86,9 @@ All locations are `lib/quicklend/packages/contracts/src/<file>:<line>` at commit
 <a id="m-01"></a>
 ### M-01: qToken transfers bypass the pause rule that stops borrowers from withdrawing collateral
 
-**Severity:** Medium (impact high, likelihood low: needs an oracle incident severe enough to pause for, which is the case the pause is designed for)
-**Location:** `core/LendingPool.sol:613-623` (`checkHealthAfterTransfer`), `tokens/qToken.sol:79-86` (`_update`); compare `core/LendingPool.sol:195-197` (`withdraw`)
-**PoC:** `test/poc/M01_PauseBypassViaQTokenTransfer.t.sol` → `test_M01_borrowerExtractsCollateralDuringPauseViaTransfer`
+**Severity:** Medium (impact high, likelihood low: needs an oracle incident severe enough to pause for, which is the case the pause is designed for)  
+**Location:** `core/LendingPool.sol:613-623` (`checkHealthAfterTransfer`), `tokens/qToken.sol:79-86` (`_update`); compare `core/LendingPool.sol:195-197` (`withdraw`)  
+**PoC:** `test/poc/M01_PauseBypassViaQTokenTransfer.t.sol` → `test_M01_borrowerExtractsCollateralDuringPauseViaTransfer`  
 **Fix check:** `test/fixes/M01_PauseBypassFix.t.sol` (3 tests)
 
 **Description.** `withdraw` deliberately refuses accounts with debt while the pool is paused:
@@ -108,22 +99,17 @@ All locations are `lib/quicklend/packages/contracts/src/<file>:<line>` at commit
 if (paused() && _hasDebt(msg.sender)) revert EnforcedPause();
 ```
 
-The same collateral can leave by another route. qToken transfers are not pausable. A transfer only calls
-`checkHealthAfterTransfer(from)`, which checks the sender's health with the **current oracle price**, the price that
-may be the reason for the pause, and does not look at `paused()` at all. A borrower transfers collateral shares to a
-second, debt-free address, and that address withdraws them, which the pause allows for debt-free accounts. The same
-works after `setUserUseReserveAsCollateral(asset, false)`, which is also not paused: once a reserve is not collateral,
-its transfer skips the health check entirely.
+qToken transfers are not pausable. A transfer only calls `checkHealthAfterTransfer(from)`, which prices the sender's
+health with the **current oracle**, possibly the reason for the pause, and never reads `paused()`. A borrower transfers
+collateral shares to a second, debt-free address, which then withdraws them (debt-free accounts may exit while paused).
+Disabling collateral first (`setUserUseReserveAsCollateral`, also not paused) skips the health check entirely.
 
-**Impact.** Suppose a feed over-reports collateral (a broken aggregator, a depeg on a hard-coded feed, a bad
-heartbeat) and the owner pauses. Borrowers can still extract every unit of collateral the wrong price says is surplus.
-When the feed is fixed, those positions are underwater and the shortfall is bad debt for suppliers. In the PoC, a
-borrower with 10 WETH and 10,000 USDC of debt sees the feed report WETH at 2x during a pause. They move 6.5 WETH out
-through a second address, leaving 3.5 WETH ($7,000) against $10,000 of debt: about $3,000 of bad debt created while
-the protocol was supposed to be frozen. The pause gives a false sense of safety exactly when it is relied on.
+**Impact.** If a feed over-reports collateral and the owner pauses, borrowers can still extract all collateral the
+wrong price calls surplus; once the feed is fixed the shortfall is bad debt for suppliers. In the PoC, a borrower with
+10 WETH and 10,000 USDC of debt sees WETH reported at 2x during a pause, moves 6.5 WETH out through a second address,
+and leaves 3.5 WETH ($7,000) against $10,000 of debt: about $3,000 of bad debt created while the pool was "frozen".
 
-**Recommendation.** Apply the `withdraw` rule to share transfers as well. Put the check before the
-collateral-enabled early return, so the disable-then-transfer route is closed too:
+**Recommendation.** Apply the `withdraw` rule to share transfers, before the collateral-enabled early return:
 
 ```diff
  function checkHealthAfterTransfer(address user) external {
@@ -137,17 +123,16 @@ collateral-enabled early return, so the disable-then-transfer route is closed to
      if (!userCollateralEnabled[asset][user]) return;
 ```
 
-The fix tests confirm that a borrower's transfer reverts during the pause, that debt-free holders can still transfer,
-and that borrowers can transfer again after `unpause`.
+Fix tests: a borrower's transfer reverts while paused; debt-free holders still transfer; borrowers can after `unpause`.
 
 ---
 
 <a id="m-02"></a>
 ### M-02: Dust collateral blocks the bad-debt write-off; the unrecoverable debt accrues interest forever
 
-**Severity:** Medium (impact medium: unbacked supplier claims that keep growing, with the loss falling on the last suppliers to exit; likelihood medium: reached naturally by small leftover collateral, or on purpose with 1 wei)
-**Location:** `core/LendingPool.sol:332-337` (`_writeOffBadDebt` early return), `core/LendingPool.sol:313-314` (`liquidate`: `AmountTooSmall`), `core/LendingPool.sol:379-384` (`_computeSeize` capping)
-**PoC:** `test/poc/M02_DustCollateralBlocksBadDebtWriteOff.t.sol` → `test_M02_badDebtIsNotWrittenOff`, `test_M02_dustCollateralCannotBeLiquidated`, `test_M02_phantomInterestKeepsGrowingTheShortfall`; control case `test_M02_control_largerDustIsLiquidatableButUnprofitable`
+**Severity:** Medium (impact medium: unbacked supplier claims that keep growing, with the loss falling on the last suppliers to exit; likelihood medium: reached naturally by small leftover collateral, or on purpose with 1 wei)  
+**Location:** `core/LendingPool.sol:332-337` (`_writeOffBadDebt` early return), `core/LendingPool.sol:313-314` (`liquidate`: `AmountTooSmall`), `core/LendingPool.sol:379-384` (`_computeSeize` capping)  
+**PoC:** `test/poc/M02_DustCollateralBlocksBadDebtWriteOff.t.sol` → `test_M02_badDebtIsNotWrittenOff`, `test_M02_dustCollateralCannotBeLiquidated`, `test_M02_phantomInterestKeepsGrowingTheShortfall`; control case `test_M02_control_largerDustIsLiquidatableButUnprofitable`  
 **Fix check:** `test/fixes/M02_BadDebtWriteOffFix.t.sol` (3 tests)
 
 **Description.** Bad debt is written off only at the end of `liquidate`, and only when the borrower has **no**
@@ -160,8 +145,8 @@ for (uint256 i = 0; i < len; i++) {
 }
 ```
 
-A position that keeps any collateral, even 1 wei in a second market, is never written off. Collateral is auto-enabled
-on a user's first supply to a market. Liquidating that last dust does not help:
+Any collateral left, even 1 wei in a second market (auto-enabled on first supply), skips the write-off, and
+liquidating that dust does not help:
 
 - `_computeSeize` caps the seize at the available shares and scales the covered debt down to `ceil(debt × 1 / seizeShares)`,
   which is 1 wei of the debt asset.
@@ -170,21 +155,18 @@ on a user's first supply to a market. Liquidating that last dust does not help:
   1 wei of an 18-decimal token against USDC (6 decimals).
 - There is no other path: `repay` has no `onBehalfOf`, and there is no admin write-off.
 
-The same happens without any intent. There is no minimum position size, so a borrower's leftover collateral worth less
-than a liquidator's gas cost is never liquidated, and the write-off never runs. The control test shows that $0.50 of
-dust *can* be liquidated, after which the write-off runs, but the liquidator earns about $0.03 for it. Any leftover whose bonus is below the chain's gas cost for a
-liquidation (cents on L2s, dollars on Ethereum mainnet) is left alone, so the write-off never runs.
+It also happens without intent: there is no minimum position, and leftover collateral whose bonus is below the gas
+cost of a liquidation is never liquidated. The control test shows $0.50 of dust *can* be liquidated (the write-off then
+runs) but pays the liquidator about $0.03.
 
-**Impact.** The debt stays in `totalBorrowShares`, so it keeps accruing interest. That interest is credited to
-`totalSupplied` (suppliers) and `totalReserves` (withdrawable by the owner), and it raises utilization and therefore
-rates. Supplier claims grow past the assets that back them, and the gap is paid by whoever withdraws last. This is the
-"ghost debt" problem the write-off was added to fix (the project's own H-01). In the PoC, a borrower leaves 1 wei of
-DAI collateral; after the WETH collateral is liquidated, about 547 USDC of debt remains, liquidating the dust reverts,
-and a year later the shortfall has grown by more than 10 USDC of fictitious interest.
+**Impact.** The debt stays in `totalBorrowShares` and keeps accruing interest, credited to `totalSupplied` and
+withdrawable `totalReserves`, and it inflates utilization and rates. Supplier claims outgrow their backing and the last
+suppliers to exit pay the gap: the "ghost debt" the write-off was built to remove (the project's H-01). In the PoC,
+1 wei of DAI collateral leaves ~547 USDC of debt that cannot be liquidated, and the shortfall grows by more than 10 USDC
+of fictitious interest in a year.
 
-**Recommendation.** Make the write-off reachable for positions whose remaining collateral is dust. One option, tested
-in `src/fixes/LendingPoolM02.sol`, is a permissionless function that burns the dust shares (their value stays with the
-market's other suppliers) and then runs the existing write-off:
+**Recommendation.** Make the write-off reachable when the remaining collateral is dust, for example with a
+permissionless function (tested in `src/fixes/LendingPoolM02.sol`):
 
 ```diff
 +    /// @notice Collateral (USD, WAD) below which a position with HF < 1 counts as bad debt.
@@ -195,42 +177,32 @@ market's other suppliers) and then runs the existing write-off:
 +        _accrueAllUserMarkets(user);
 +        if (_calculateHealth(user, false) >= WAD) revert PositionHealthy();
 +
-+        uint256 len = marketList.length;
 +        uint256 collateralUsd;
-+        for (uint256 i = 0; i < len; i++) {
++        for (uint256 i = 0; i < marketList.length; i++) {
 +            address asset = marketList[i];
-+            if (!userCollateralEnabled[asset][user]) continue;
 +            Market storage market = markets[asset];
 +            uint256 shares = market.qTokenAddress.balanceOf(user);
-+            if (shares == 0) continue;
++            if (shares == 0 || !userCollateralEnabled[asset][user]) continue;
 +            uint256 assets = _toAssets(market, shares, false);
 +            collateralUsd += _toWad(assets, _assetDecimals[asset]).mulWad(_getValidatedPrice(asset));
++            market.qTokenAddress.burn(user, shares); // the dust's value stays with the other suppliers
 +        }
-+        if (collateralUsd > BAD_DEBT_DUST_USD) revert CollateralNotDust();
-+
-+        for (uint256 i = 0; i < len; i++) {
-+            address asset = marketList[i];
-+            if (!userCollateralEnabled[asset][user]) continue;
-+            qToken q = markets[asset].qTokenAddress;
-+            uint256 shares = q.balanceOf(user);
-+            if (shares > 0) q.burn(user, shares);
-+        }
++        if (collateralUsd > BAD_DEBT_DUST_USD) revert CollateralNotDust(); // also undoes the burns
 +        _writeOffBadDebt(user);
 +    }
 ```
 
-Tune `BAD_DEBT_DUST_USD` to the target chain's liquidation gas cost; it could also be an owner parameter with a bound.
-A complementary fix is to stop dust from being created: in `liquidate`, seize everything when the remainder would fall
-below a minimum value, and enforce a minimum borrow size. The fix tests confirm that anyone can clear the PoC position,
-that no interest accrues afterwards, that supplier claims are fully backed by cash, and that the call reverts for
-healthy accounts and for accounts with real collateral.
+Tune `BAD_DEBT_DUST_USD` to the chain's liquidation gas cost (or make it a bounded owner parameter). Complementary:
+in `liquidate`, seize everything when the remainder would be below a minimum value, and set a minimum borrow size. The
+fix tests confirm that anyone can clear the PoC position, nothing accrues afterwards, supplier claims are fully backed
+by cash, and the call reverts for healthy accounts and for accounts with real collateral.
 
 ---
 
 <a id="l-01"></a>
-### L-01: During a pause borrowers cannot add collateral, and they can be liquidated in the first block after `unpause`
-
-**Location:** `core/LendingPool.sol:161` (`supply` is `whenNotPaused`), `core/LendingPool.sol:274-277` (`liquidate` is `whenNotPaused`), `core/LendingPool.sol:636-638` (`unpause`)
+### L-01: No collateral top-up during a pause; liquidation in the first block after `unpause`
+  
+**Location:** `core/LendingPool.sol:161` (`supply` is `whenNotPaused`), `core/LendingPool.sol:274-277` (`liquidate` is `whenNotPaused`), `core/LendingPool.sol:636-638` (`unpause`)  
 **Test:** `test/low/LowFindings.t.sol` → `test_L01_noTopUpDuringPause_liquidatedAtUnpause`
 
 A pause blocks `supply` and `liquidate`, but prices and interest keep moving. A borrower whose health falls during a
@@ -242,8 +214,8 @@ add a liquidation grace period after `unpause` (Aave v3.1 uses a per-asset `liqu
 
 <a id="l-02"></a>
 ### L-02: Suppliers can front-run the bad-debt write-off and leave the loss to the others
-
-**Location:** `core/LendingPool.sol:332-357` (`_writeOffBadDebt`), `core/LendingPool.sol:191` (`withdraw`)
+  
+**Location:** `core/LendingPool.sol:332-357` (`_writeOffBadDebt`), `core/LendingPool.sol:191` (`withdraw`)  
 **Test:** `test/low/LowFindings.t.sol` → `test_L02_supplierFrontRunsBadDebtWriteOff`
 
 The loss is charged to whoever is still supplying when the write-off executes. An underwater position is visible
@@ -255,8 +227,8 @@ charged first). Faster write-offs (M-02) and tighter risk parameters reduce the 
 
 <a id="i-01"></a>
 ### I-01: Reserves are not set aside from cash and can be borrowed
-
-**Location:** `core/LendingPool.sol:244` (`borrow` transfers any cash), `core/LendingPool.sol:114-125` (`withdrawReserves`)
+  
+**Location:** `core/LendingPool.sol:244` (`borrow` transfers any cash), `core/LendingPool.sol:114-125` (`withdrawReserves`)  
 **Test:** `test/low/LowFindings.t.sol` → `test_I01_reservesCanBeBorrowed`
 
 `borrow` can lend out all cash, including the part owed to reserves, so `withdrawReserves` reverts until borrowers
@@ -265,7 +237,7 @@ If reserves are meant to be a liquid backstop for M-02 and L-02, require `amount
 
 <a id="i-02"></a>
 ### I-02: Interest accrual rounds in the borrower's favor, and compounding depends on activity
-
+  
 **Location:** `core/LendingPool.sol:413-415`
 
 The NatSpec says rounding always favors the protocol, but `borrowRate * timeDelta / SECONDS_PER_YEAR` and
@@ -276,7 +248,7 @@ and document the compounding behavior or use a Taylor-series approximation as Aa
 
 <a id="i-03"></a>
 ### I-03: Owner powers: an indefinite pause and arbitrary interest-rate model contracts
-
+  
 **Location:** `core/LendingPool.sol:71-111` (`initMarket`), `core/LendingPool.sol:631-638` (`pause`/`unpause`)
 
 Beyond the listing risk the project already documents (ADMIN-1), the owner can:
@@ -291,7 +263,7 @@ can extend it.
 
 <a id="i-04"></a>
 ### I-04: `initMarket` allows `ltv == liqThreshold`
-
+  
 **Location:** `core/LendingPool.sol:81`
 
 `if (_ltv > _liqThreshold) revert InvalidLTV();` accepts equal values. A position borrowed to its maximum then becomes
@@ -300,7 +272,7 @@ validation gap only. Use `>=`, or require a minimum buffer.
 
 <a id="i-05"></a>
 ### I-05: `msg.sender != user` does not prevent self-liquidation
-
+  
 **Location:** `core/LendingPool.sol:281`
 
 A borrower can liquidate themselves from a second address and keep the bonus. Because `liqThreshold × (1 + bonus) < 1`
@@ -309,8 +281,8 @@ impression of a guarantee it does not provide. Remove it, or document it as best
 
 <a id="i-06"></a>
 ### I-06: The bad-debt write-off ignores deposits whose collateral flag is off
-
-**Location:** `core/LendingPool.sol:332-337`
+  
+**Location:** `core/LendingPool.sol:332-337`  
 **Test:** `test/low/LowFindings.t.sol` → `test_I06_writeOffIgnoresNonCollateralDeposits`
 
 `_writeOffBadDebt` treats a borrower as having "no collateral" when every collateral-enabled balance is zero, even if
