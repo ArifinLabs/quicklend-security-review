@@ -51,6 +51,6 @@ contract M01_PauseBypassViaQTokenTransferTest is PoolFixture {
         assertLt(pool.getUserHealthFactor(bob), 0.6e18, "position is deeply underwater");
         uint256 collateralUsd = pool.balanceOfUnderlying(address(weth), bob) * 2000; // 18 dp -> USD
         uint256 debtUsd = pool.borrowBalance(address(usdc), bob) * 1e12; // 6 dp -> 18 dp
-        assertGt(debtUsd, collateralUsd + 2_900e18, "~$3,000 of bad debt created during the pause");
+        assertGt(debtUsd, collateralUsd + 2900e18, "~$3,000 of bad debt created during the pause");
     }
 }

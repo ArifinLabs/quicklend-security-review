@@ -370,26 +370,17 @@ contract LendingPoolM02 is ReentrancyGuard, Ownable2Step, Pausable, ILendingPool
         _accrueAllUserMarkets(user);
         if (_calculateHealth(user, false) >= WAD) revert PositionHealthy();
 
-        uint256 len = marketList.length;
         uint256 collateralUsd;
-        for (uint256 i = 0; i < len; i++) {
+        for (uint256 i = 0; i < marketList.length; i++) {
             address asset = marketList[i];
-            if (!userCollateralEnabled[asset][user]) continue;
             Market storage market = markets[asset];
             uint256 shares = market.qTokenAddress.balanceOf(user);
-            if (shares == 0) continue;
+            if (shares == 0 || !userCollateralEnabled[asset][user]) continue;
             uint256 assets = _toAssets(market, shares, false);
             collateralUsd += _toWad(assets, _assetDecimals[asset]).mulWad(_getValidatedPrice(asset));
+            market.qTokenAddress.burn(user, shares); // the dust's value stays with the other suppliers
         }
-        if (collateralUsd > BAD_DEBT_DUST_USD) revert CollateralNotDust();
-
-        for (uint256 i = 0; i < len; i++) {
-            address asset = marketList[i];
-            if (!userCollateralEnabled[asset][user]) continue;
-            qToken q = markets[asset].qTokenAddress;
-            uint256 shares = q.balanceOf(user);
-            if (shares > 0) q.burn(user, shares);
-        }
+        if (collateralUsd > BAD_DEBT_DUST_USD) revert CollateralNotDust(); // also undoes the burns
         _writeOffBadDebt(user);
     }
 
