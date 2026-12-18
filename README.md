@@ -18,14 +18,16 @@ fix works. It is the sample deliverable for my Upwork offer *Solidity smart cont
 Requires [Foundry](https://book.getfoundry.sh/getting-started/installation).
 
 ```bash
-git clone --recurse-submodules <this repository>
+git clone --depth 1 --recurse-submodules --shallow-submodules \
+  https://github.com/ArifinLabs/quicklend-security-review.git
 cd quicklend-security-review
-# already cloned without submodules?  git submodule update --init --recursive
+# already cloned without submodules?  git submodule update --init --recursive --depth 1
 forge build
 forge test
 ```
 
-Expected: `16 tests passed, 0 failed`. Run one finding's tests with `forge test --match-path "test/poc/M01*"`.
+The shallow clone is about 40 MB and takes a couple of minutes; a full-history clone of the nested libraries takes
+far longer. Expected: `16 tests passed, 0 failed`. Run one finding's tests with `forge test --match-path "test/poc/M01*"`.
 
 ## Layout
 

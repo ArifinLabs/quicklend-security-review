@@ -357,7 +357,8 @@ min/max answer bounds; a broken feed needs the 48 h oracle swap).
 ## Appendix: reproducing the results
 
 ```bash
-git clone --recurse-submodules <this repository>
+git clone --depth 1 --recurse-submodules --shallow-submodules \
+  https://github.com/ArifinLabs/quicklend-security-review.git
 cd quicklend-security-review
 forge build
 forge test                  # 16 tests: test/poc, test/fixes, test/low
