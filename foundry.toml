@@ -1,0 +1,28 @@
+# Review harness for QuickLend (lib/quicklend, pinned submodule).
+# Compiler settings match lib/quicklend/packages/contracts/foundry.toml.
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+libs = ["lib", "lib/quicklend/packages/contracts/lib"]
+solc_version = "0.8.39"
+evm_version = "cancun"
+via_ir = true
+optimizer = true
+optimizer_runs = 200
+
+remappings = [
+    "quicklend/=lib/quicklend/packages/contracts/src/",
+    "@openzeppelin/contracts/=lib/quicklend/packages/contracts/lib/openzeppelin-contracts/contracts/",
+    "solady/=lib/quicklend/packages/contracts/lib/solady/src/",
+    "forge-std/=lib/quicklend/packages/contracts/lib/forge-std/src/",
+]
+
+[fmt]
+line_length = 120
+tab_width = 4
+bracket_spacing = true
+int_types = "long"
+multiline_func_header = "attributes_first"
+quote_style = "double"
+number_underscore = "thousands"

@@ -1,0 +1,3 @@
+[submodule "lib/quicklend"]
+	path = lib/quicklend
+	url = https://github.com/arifintahu/quicklend
