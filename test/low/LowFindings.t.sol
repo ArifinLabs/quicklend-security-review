@@ -57,6 +57,25 @@ contract LowFindingsTest is PoolFixture {
         assertLt(pool.balanceOfUnderlying(address(usdc), alice), 100_000e6 - 540e6, "alice absorbs the full loss");
     }
 
+    /// I-06: the write-off forgives debt while the borrower still holds deposits whose collateral flag is off.
+    function test_I06_writeOffIgnoresNonCollateralDeposits() public {
+        vm.startPrank(bob);
+        pool.supply(address(weth), 10e18);
+        pool.supply(address(usdc), 50_000e6);
+        pool.setUserUseReserveAsCollateral(address(usdc), false); // 10 WETH x 2000 x 0.75 = 15,000 >= 14,000
+        pool.borrow(address(usdc), 14_000e6);
+        vm.stopPrank();
+        oracle.setPrice(address(weth), 1300e18);
+
+        vm.prank(dave);
+        pool.liquidate(address(weth), address(usdc), bob, type(uint256).max);
+        assertEq(pool.borrowBalance(address(usdc), bob), 0, "~1,620 USDC of debt written off");
+
+        vm.prank(bob);
+        pool.withdraw(address(usdc), type(uint256).max);
+        assertGt(usdc.balanceOf(bob), 1_000_000e6 + 14_000e6 - 50_000e6 + 49_000e6, "bob keeps his 50k deposit");
+    }
+
     /// I-01: reserves are not set aside from cash, so they can be lent out and withdrawReserves can revert.
     function test_I01_reservesCanBeBorrowed() public {
         vm.startPrank(bob);

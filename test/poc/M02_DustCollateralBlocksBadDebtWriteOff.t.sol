@@ -45,6 +45,34 @@ contract M02_DustCollateralBlocksBadDebtWriteOffTest is PoolFixture {
         vm.stopPrank();
     }
 
+    /// Control: dust worth more than 1 wei of the debt asset CAN be liquidated, and the write-off then runs.
+    ///          So the revert above comes from the rounding (covered debt rounds to 0 debt shares), and the
+    ///          only thing left for larger dust is economics: a liquidator spends gas to earn a few cents.
+    function test_M02_control_largerDustIsLiquidatableButUnprofitable() public {
+        address carol = makeAddr("carol");
+        weth.mint(carol, 1e18);
+        dai.mint(carol, 1e18);
+        vm.startPrank(carol);
+        weth.approve(address(pool), type(uint256).max);
+        dai.approve(address(pool), type(uint256).max);
+        pool.supply(address(weth), 1e18);
+        pool.supply(address(dai), 0.5e18); // $0.50 of "dust"
+        pool.borrow(address(usdc), 700e6);
+        vm.stopPrank();
+        oracle.setPrice(address(weth), 600e18); // carol: $600.50 collateral vs $700 debt
+        vm.warp(block.timestamp + 1 days);
+
+        vm.startPrank(dave);
+        pool.liquidate(address(weth), address(usdc), carol, type(uint256).max);
+        assertGt(pool.borrowBalance(address(usdc), carol), 0, "debt left, write-off skipped (dust)");
+        uint256 before = usdc.balanceOf(dave);
+        pool.liquidate(address(dai), address(usdc), carol, type(uint256).max); // succeeds
+        vm.stopPrank();
+
+        assertEq(pool.borrowBalance(address(usdc), carol), 0, "write-off ran once the dust was seized");
+        assertLt(before - usdc.balanceOf(dave), 0.5e6, "liquidator paid < $0.50 to earn ~$0.03 of bonus");
+    }
+
     function test_M02_phantomInterestKeepsGrowingTheShortfall() public {
         uint256 shortfallBefore = _shortfall();
         uint256 debtBefore = pool.borrowBalance(address(usdc), bob);
